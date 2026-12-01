@@ -1,0 +1,8 @@
+{
+  "title": "矿物展台巡展目录",
+  "specimens": [
+    {"id": "A2", "name": "柱状方解石", "value": "碳酸钙", "source": {"id": "馆藏登记簿", "reference": "G117"}},
+    {"id": "B2", "name": "针状文石", "value": "碳酸钙", "source": {"id": "馆藏登记簿", "reference": "G141"}}
+  ],
+  "members": ["A2", "B2"]
+}

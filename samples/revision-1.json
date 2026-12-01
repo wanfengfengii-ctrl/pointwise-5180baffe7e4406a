@@ -1,0 +1,8 @@
+{
+  "title": "矿物展台春季目录",
+  "specimens": [
+    {"id": "A", "name": "方解石", "value": "碳酸钙", "source": {"id": "馆藏登记簿", "reference": "G017"}},
+    {"id": "B", "name": "文石", "value": "碳酸钙", "source": {"id": "馆藏登记簿", "reference": "G041"}}
+  ],
+  "members": ["A", "B"]
+}

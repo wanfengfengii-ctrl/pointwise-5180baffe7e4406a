@@ -1,0 +1,11 @@
+{
+  "title": "矿物照片定位格练习目录",
+  "specimens": [
+    {"id": "A", "name": "方解石", "value": "碳酸钙", "source": {"id": "馆藏登记簿", "reference": "G017"}},
+    {"id": "B", "name": "文石", "value": "碳酸钙", "source": {"id": "馆藏登记簿", "reference": "G041"}},
+    {"id": "C", "name": "石英", "source": {"id": "馆藏登记簿", "reference": "G088"}},
+    {"id": "D", "name": "云母", "source": {"id": "馆藏登记簿", "reference": "G103"}},
+    {"id": "E", "name": "长石", "source": {"id": "馆藏登记簿", "reference": "G142"}}
+  ],
+  "members": ["A", "B", "C", "D", "E"]
+}
