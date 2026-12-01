@@ -31,6 +31,23 @@ def read_transaction(db):
 def initialize_schema(path):
     with closing(open_database(path)) as db:
         db.executescript(_SCHEMA)
+        _upgrade_schema(db)
+
+
+def _ensure_column(db, table, column, definition):
+    columns = {row[1] for row in db.execute(f'PRAGMA table_info({table})')}
+    if column not in columns:
+        db.execute(f'ALTER TABLE {table} ADD COLUMN {column} {definition}')
+
+
+def _upgrade_schema(db):
+    # Tables created by an earlier build lack the alignment columns.  Adding
+    # them is idempotent and preserves the stored catalogue, comparisons and
+    # receipts.
+    _ensure_column(db, 'comparisons', 'mode', "TEXT NOT NULL DEFAULT 'normal'")
+    _ensure_column(db, 'screen_submissions', 'reading', 'INTEGER')
+    _ensure_column(db, 'request_outcomes', 'reading', 'INTEGER')
+    _ensure_column(db, 'completions', 'mode', "TEXT NOT NULL DEFAULT 'normal'")
 
 
 _SCHEMA = '''
@@ -56,7 +73,9 @@ CREATE TABLE IF NOT EXISTS comparisons (
     revision_id INTEGER NOT NULL REFERENCES revisions(id),
     status TEXT NOT NULL CHECK (status IN ('created', 'in_progress', 'submitted', 'aborted')),
     failure TEXT,
-    CHECK ((status = 'aborted') = (failure IS NOT NULL))
+    mode TEXT NOT NULL DEFAULT 'normal',
+    CHECK ((status = 'aborted') = (failure IS NOT NULL)),
+    CHECK (mode IN ('normal', 'alignment'))
 );
 CREATE TABLE IF NOT EXISTS screen_slots (
     comparison_id INTEGER NOT NULL REFERENCES comparisons(id),
@@ -82,6 +101,7 @@ CREATE TABLE IF NOT EXISTS screen_submissions (
     request_id TEXT NOT NULL UNIQUE REFERENCES client_requests(request_id),
     sequence INTEGER NOT NULL CHECK (sequence IN (1, 2)),
     completed_at TEXT NOT NULL,
+    reading INTEGER,
     PRIMARY KEY (comparison_id, screen_id),
     UNIQUE (comparison_id, sequence),
     FOREIGN KEY (comparison_id, screen_id) REFERENCES screen_slots(comparison_id, screen_id),
@@ -91,6 +111,7 @@ CREATE TABLE IF NOT EXISTS completions (
     id INTEGER PRIMARY KEY,
     comparison_id INTEGER NOT NULL UNIQUE REFERENCES comparisons(id),
     revision_id INTEGER NOT NULL REFERENCES revisions(id),
+    mode TEXT NOT NULL DEFAULT 'normal',
     screens_json TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS request_outcomes (
@@ -99,6 +120,7 @@ CREATE TABLE IF NOT EXISTS request_outcomes (
     sequence INTEGER,
     completion_id INTEGER REFERENCES completions(id),
     failure TEXT,
+    reading INTEGER,
     CHECK (
         (status = 'partial' AND sequence IS 1 AND completion_id IS NULL AND failure IS NULL)
         OR (status = 'complete' AND sequence IS 2 AND completion_id IS NOT NULL AND failure IS NULL)
@@ -120,6 +142,23 @@ CREATE TABLE IF NOT EXISTS retrieval_events (
     receipt_id TEXT NOT NULL REFERENCES receipts(receipt_id),
     request_id TEXT NOT NULL REFERENCES client_requests(request_id),
     retrieved_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS alignment_evidence (
+    revision_id INTEGER NOT NULL REFERENCES revisions(id),
+    measurement_id INTEGER NOT NULL REFERENCES comparisons(id),
+    activated_at TEXT NOT NULL,
+    PRIMARY KEY (revision_id, measurement_id)
+);
+CREATE TABLE IF NOT EXISTS alignment_sheets (
+    id INTEGER PRIMARY KEY,
+    revision_id INTEGER NOT NULL REFERENCES revisions(id),
+    from_specimen_id TEXT NOT NULL,
+    to_specimen_id TEXT NOT NULL,
+    delta INTEGER NOT NULL,
+    policy TEXT NOT NULL CHECK (policy IN ('fixed', 'equivalent')),
+    original_basis_json TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    UNIQUE (revision_id)
 );
 COMMIT;
 '''

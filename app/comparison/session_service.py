@@ -1,6 +1,6 @@
 from contextlib import closing
 
-from app.comparison.models import ComparisonError, ComparisonStatus, Workbench
+from app.comparison.models import ComparisonError, ComparisonMode, ComparisonStatus, Workbench
 from app.runtime.database import open_database, read_transaction, write_transaction
 
 
@@ -11,12 +11,12 @@ class ComparisonSessionService:
         self.catalog = catalog
         self.creation_open = creation_open
 
-    def create_comparison(self, revision_id):
+    def create_comparison(self, revision_id, mode=ComparisonMode.NORMAL):
         with closing(open_database(self.database)) as db, write_transaction(db):
             if not self.creation_open:
                 raise ComparisonError('workbench_closed', '场次创建入口已关闭', 409)
             revision = self.catalog.read_published_revision(revision_id, db=db)
-            comparison = self.repository.insert_comparison(db, revision_id)
+            comparison = self.repository.insert_comparison(db, revision_id, mode)
             return Workbench(comparison, revision, self.repository.list_screen_selections(db, comparison.id))
 
     def accept_screen_request(self, identity):

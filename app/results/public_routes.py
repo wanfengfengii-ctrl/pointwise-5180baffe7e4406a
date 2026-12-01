@@ -20,16 +20,23 @@ def render_public_result(result):
     parts = [f'<h1>{title}</h1>', f'<p>比对 {comparison_id}</p>']
     if status == ResultStatus.PUBLISHED:
         parts.extend((f'<p>展陈修订 {result["revision_id"]}</p>', '<h2>实际完成顺序</h2><ol>'))
+        measurement = result.get('measurement')
+        if measurement is not None:
+            parts.append(f'<p>有向格差：<strong data-delta="{measurement["delta"]}">'
+                         f'{measurement["delta"]}</strong>（右屏减左屏）</p>')
         for screen in result['screens']:
             source = screen['source']
             screen_name = '左屏' if screen['screen_id'] == 'left' else '右屏'
             specimen = f'{screen["name"]}（{screen["specimen_id"]}）'
             value = screen['value']
             display = f'<p>{escape(value)}</p>' if value else ''
+            reading = ''
+            if screen.get('reading') is not None:
+                reading = f'<p>格位 <strong>{screen["reading"]}</strong></p>'
             parts.append(
                 f'<li><strong>{screen_name} {escape(specimen)}</strong>{display}'
                 f'<p>出处 {escape(source["id"])} · {escape(source["reference"])}</p>'
-                f'<p><time>{escape(screen["completed_at"])}</time></p></li>'
+                f'{reading}<p><time>{escape(screen["completed_at"])}</time></p></li>'
             )
         parts.append('</ol>')
     elif status == ResultStatus.FAILED:

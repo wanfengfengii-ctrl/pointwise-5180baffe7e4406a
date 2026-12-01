@@ -1,5 +1,5 @@
 from app.comparison.models import (
-    SCREEN_IDS, ClientRequest, Comparison, ComparisonStatus, RequestIdentity, ScreenSelection,
+    SCREEN_IDS, ClientRequest, Comparison, ComparisonMode, ComparisonStatus, RequestIdentity, ScreenSelection,
 )
 
 
@@ -10,22 +10,26 @@ def _request(row):
 
 
 class ComparisonRepository:
-    def insert_comparison(self, db, revision_id):
+    def insert_comparison(self, db, revision_id, mode=ComparisonMode.NORMAL):
         cursor = db.execute(
-            'INSERT INTO comparisons(revision_id, status) VALUES (?, ?)', (revision_id, 'created'),
+            'INSERT INTO comparisons(revision_id, status, mode) VALUES (?, ?, ?)',
+            (revision_id, 'created', mode.value),
         )
         comparison_id = cursor.lastrowid
         db.executemany(
             'INSERT INTO screen_slots(comparison_id, screen_id) VALUES (?, ?)',
             [(comparison_id, screen) for screen in SCREEN_IDS],
         )
-        return Comparison(comparison_id, revision_id, ComparisonStatus.CREATED)
+        return Comparison(comparison_id, revision_id, ComparisonStatus.CREATED, None, mode)
 
     def get_comparison(self, db, comparison_id):
         row = db.execute('SELECT * FROM comparisons WHERE id = ?', (comparison_id,)).fetchone()
         if row is None:
             return None
-        return Comparison(row['id'], row['revision_id'], ComparisonStatus(row['status']), row['failure'])
+        return Comparison(
+            row['id'], row['revision_id'], ComparisonStatus(row['status']), row['failure'],
+            ComparisonMode(row['mode']),
+        )
 
     def get_request(self, db, request_id):
         row = db.execute('SELECT * FROM client_requests WHERE request_id = ?', (request_id,)).fetchone()

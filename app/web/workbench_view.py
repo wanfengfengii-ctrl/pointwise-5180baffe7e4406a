@@ -47,6 +47,9 @@ def render_home(revisions):
         create = (
             '<form method="post" action="/workbench"><label for="revision">发布修订</label> '
             f'<select name="revision_id" id="revision" required>{options}</select> '
+            '<label for="mode">场次模式</label> '
+            '<select name="mode" id="mode"><option value="normal">普通比对</option>'
+            '<option value="alignment">对齐比对</option></select> '
             '<button>打开双屏工作台</button></form>'
         )
     else:
@@ -67,9 +70,11 @@ def render_workbench(workbench):
         f'src="/workbench/{comparison.id}/screens/{slot.screen_id}"></iframe>'
         for slot in workbench.screens
     )
+    alignment = comparison.mode.value == 'alignment'
     body = (
         f'<h1>{_esc(workbench.revision.title)}</h1>'
-        f'<p>比对 {comparison.id} · 修订 {comparison.revision_id}</p>'
+        f'<p>比对 {comparison.id} · 修订 {comparison.revision_id}'
+        f'{(" · 对齐场" if alignment else "")}</p>'
         f'<div class="screens">{frames}</div>'
         f'<p><a href="/results/{comparison.id}">查看公开结果</a> · <a href="/">选择展陈修订</a></p>'
     )
@@ -128,10 +133,22 @@ def render_screen_fragment(workbench, slot, request_id, outcome=None, feedback=N
         specimen = next(item for item in workbench.revision.specimens if item.id == identity.specimen_id)
         parts.append(f'<p>已选择 <strong>{_esc(specimen.name)}</strong>（{_esc(specimen.id)}）</p>')
         fields = identity.as_payload()
+        alignment = comparison.mode.value == 'alignment'
         if outcome is not None:
             parts.append(f'<p>原提交结局：{_esc(_STATUS[outcome.status.value])}</p>')
+            if outcome.reading is not None:
+                parts.append(f'<p>已录格位：{outcome.reading}</p>')
         if comparison.status == ComparisonStatus.IN_PROGRESS and outcome is None:
-            parts.append(_form(f'{action}/finish', {**fields, 'result': 'completed'}, '确认实际完成'))
+            if alignment:
+                reading = (
+                    '<label for="reading">格位（有符号整数）</label> '
+                    '<input name="reading" id="reading" type="text" inputmode="numeric" '
+                    'pattern="[+-]?[0-9]+" required> '
+                )
+                parts.append(_form(f'{action}/finish', {**fields, 'result': 'completed'},
+                                   '确认实际完成', reading))
+            else:
+                parts.append(_form(f'{action}/finish', {**fields, 'result': 'completed'}, '确认实际完成'))
         parts.append(_form(f'{action}/reopen', fields, '按原请求重开或领取'))
     else:
         parts.append('<p>场次已结束。</p>')

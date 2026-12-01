@@ -41,12 +41,27 @@ class ComparisonStatus(StrEnum):
     ABORTED = 'aborted'
 
 
+class ComparisonMode(StrEnum):
+    NORMAL = 'normal'
+    ALIGNMENT = 'alignment'
+
+
+def comparison_mode_of(value):
+    if value is None:
+        return ComparisonMode.NORMAL
+    try:
+        return ComparisonMode(value)
+    except ValueError:
+        raise ComparisonError('invalid_mode', '请选择普通或对齐比对模式') from None
+
+
 @dataclass(frozen=True)
 class Comparison:
     id: int
     revision_id: int
     status: ComparisonStatus
     failure: str | None = None
+    mode: ComparisonMode = ComparisonMode.NORMAL
 
 
 @dataclass(frozen=True)
@@ -99,7 +114,7 @@ class Workbench:
 
     def as_payload(self):
         comparison = self.comparison
-        return {
+        payload = {
             'comparison_id': comparison.id,
             'revision_id': comparison.revision_id,
             'status': comparison.status.value,
@@ -113,3 +128,6 @@ class Workbench:
             'workbench_url': f'/workbench/{comparison.id}',
             'public_url': f'/results/{comparison.id}',
         }
+        if comparison.mode == ComparisonMode.ALIGNMENT:
+            payload['mode'] = comparison.mode.value
+        return payload

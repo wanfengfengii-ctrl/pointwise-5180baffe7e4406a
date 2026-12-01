@@ -1,10 +1,11 @@
 from contextlib import closing
 
-from app.comparison.models import ComparisonStatus
+from app.comparison.models import ComparisonMode, ComparisonStatus
 from app.runtime.database import open_database, read_transaction, write_transaction
 from app.settlement.models import RequestOutcome, ScreenSubmission, SettlementStatus
 from app.settlement.validator import (
-    SettlementValidationError, assemble_completion, validate_completion_event, verify_request_identity,
+    SettlementValidationError, assemble_completion, valid_reading, validate_completion_event,
+    verify_request_identity,
 )
 
 
@@ -27,6 +28,12 @@ class SettlementService:
 
             previous = self.repository.get_request_outcome(db, identity)
             if previous is not None:
+                if comparison.mode == ComparisonMode.ALIGNMENT and event.result == 'completed':
+                    # Replays of the same reading return the first outcome; a
+                    # different valid reading for the same request is a conflict.
+                    if not valid_reading(event.reading) or event.reading != previous.reading:
+                        raise SettlementValidationError('reading_conflict', '同一请求已保存不同的格位读数', 409)
+                    return previous
                 if previous.failure != event.failure:
                     raise SettlementValidationError('outcome_conflict', '原完成请求已经保存不同的结局')
                 return previous
@@ -37,18 +44,19 @@ class SettlementService:
                 self.sessions.mark_aborted(db, comparison.id, event.failure)
                 outcome = RequestOutcome(identity, SettlementStatus.FAILED, failure=event.failure)
             else:
-                outcome = self._record_valid_screen(db, comparison, identity)
+                reading = event.reading if comparison.mode == ComparisonMode.ALIGNMENT else None
+                outcome = self._record_valid_screen(db, comparison, identity, reading)
             self.repository.save_request_outcome(db, outcome)
             return outcome
 
-    def _record_valid_screen(self, db, comparison, identity):
+    def _record_valid_screen(self, db, comparison, identity, reading=None):
         existing = self.repository.list_submissions(db, comparison.id)
         if any(entry.identity.screen_id == identity.screen_id for entry in existing):
             raise SettlementValidationError('screen_already_complete', '该屏已有完成证据')
-        submission = ScreenSubmission(identity, len(existing) + 1, self.clock.now())
+        submission = ScreenSubmission(identity, len(existing) + 1, self.clock.now(), reading)
         self.repository.insert_submission(db, submission)
         if not existing:
-            return RequestOutcome(identity, SettlementStatus.PARTIAL, submission.sequence)
+            return RequestOutcome(identity, SettlementStatus.PARTIAL, submission.sequence, reading=reading)
 
         accepted = {}
         specimens = {}
@@ -62,7 +70,8 @@ class SettlementService:
         completion_id = self.repository.insert_completion(db, completion)
         self.sessions.mark_submitted(db, comparison.id)
         self.save_formal(db, completion_id, completion)
-        return RequestOutcome(identity, SettlementStatus.COMPLETE, submission.sequence, completion_id)
+        return RequestOutcome(identity, SettlementStatus.COMPLETE, submission.sequence, completion_id,
+                              reading=reading)
 
     def read_comparison_status(self, comparison_id, *, db):
         return self.sessions.require_comparison(db, comparison_id)

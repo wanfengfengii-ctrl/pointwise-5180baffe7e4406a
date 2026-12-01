@@ -1,8 +1,24 @@
+import re
 from secrets import token_hex
 
-from app.comparison.models import RequestIdentity, positive_id, screen_id_of
+from app.comparison.models import (
+    ComparisonError, ComparisonMode, RequestIdentity, comparison_mode_of, positive_id, screen_id_of,
+)
 from app.settlement.models import ScreenCompletionEvent
+from app.settlement.validator import valid_reading
 from app.web.workbench_view import render_home, render_screen_fragment, render_workbench
+
+_READING_TEXT = re.compile(r'[+-]?[0-9]{1,19}')
+
+
+def _reading_value(value, *, form):
+    if form and isinstance(value, str):
+        if _READING_TEXT.fullmatch(value.strip()) is None:
+            raise ComparisonError('invalid_reading', '网页格位须为带正负号的十进制整数', 422)
+        value = int(value.strip())
+    if not valid_reading(value):
+        raise ComparisonError('invalid_reading', '格位须为有效整数', 422)
+    return value
 
 
 class ComparisonRoutes:
@@ -32,15 +48,22 @@ class ComparisonRoutes:
 
     def post_create(self, payload):
         revision_id = positive_id(payload.get('revision_id'), 'revision_id')
-        return self.sessions.create_comparison(revision_id).as_payload()
+        mode = comparison_mode_of(payload.get('mode'))
+        return self.sessions.create_comparison(revision_id, mode).as_payload()
 
     def post_screen_request(self, comparison_id, payload, *, screen_id=None):
         identity = RequestIdentity.from_payload(payload, comparison_id, screen_id=screen_id)
         return self.sessions.accept_screen_request(identity).as_payload()
 
-    def completion_event(self, comparison_id, payload, *, screen_id=None):
+    def alignment_mode(self, comparison_id):
+        return self.sessions.read_workbench(comparison_id).comparison.mode == ComparisonMode.ALIGNMENT
+
+    def completion_event(self, comparison_id, payload, *, screen_id=None, alignment=False, form=False):
         identity = RequestIdentity.from_payload(payload, comparison_id, screen_id=screen_id)
-        return ScreenCompletionEvent(identity, payload.get('result'), payload.get('failure'))
+        reading = None
+        if alignment and payload.get('result') == 'completed':
+            reading = _reading_value(payload.get('reading'), form=form)
+        return ScreenCompletionEvent(identity, payload.get('result'), payload.get('failure'), reading)
 
     def record_completion(self, event):
         return self.settlement.record_screen_completion(event).as_payload()
